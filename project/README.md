@@ -1,7 +1,18 @@
 # 방명록 (DevOps) - 파이프라인 완주 기록
 
+- 이름: 유가이 아델 / 학번: 202444908
 - GitHub: Yuuhwn / 저장소: https://github.com/Yuuhwn/devops
-- 발표 자료: `project/DevOps_project.pdf`
+- 발표 자료: `project/devops_project.pdf`
+
+## 0. 발표 안내 필수 항목 체크
+
+| 항목 | 어디에 |
+|---|---|
+| 13주차까지 완료 | `week09/` ~ `week13/`, 저장소 루트 `argocd-application.yaml` |
+| 결과 (약 30초) | 발표 2쪽, 이 README 6장 |
+| 실패담: 증상 → 확인 → 원인 → 조치 → 배운 점 | 발표 3~5쪽 (실패 3개), 이 README 7장 (5개) |
+| 에러 메시지·명령 결과 캡처 | 발표 각 쪽, `project/images/` |
+| 발표 자료 제출 2곳 | 과제 제출 페이지 + `~/devops/project/devops_project.pdf` |
 
 ## 1. 아키텍처
 
@@ -115,6 +126,29 @@ kubectl get application -n argocd     # Synced / Healthy
 |---|---|
 | ![](images/06-argocd-deploy-f18cef5.png) | ![](images/07-browser-cicd.png) |
 
+**설정만 바꾸기 (PR #38)**: `configmap.yaml`의 `APP_TITLE: "Yuuhwn의 방명록"`, `service.yaml`의 `nodePort: 30081` → Argo CD Sync → `rollout restart`
+
+| Argo CD (`설정 변경 … (#38)`) | nodePort 30081 |
+|---|---|
+| ![](images/15-argocd-settings-pr.png) | ![](images/14-nodeport-30081.png) |
+
+![](images/13-browser-my-name.png)
+
+- 이미지는 그대로, 설정만 바꿔서 제목이 **Yuuhwn의 방명록 CI/CD** (Build once, run anywhere)
+- `192.168.49.2:30081`은 minikube 노드(도커 컨테이너) 안의 주소라 Windows에서 바로 열 수 없음 → `minikube service`가 만든 터널 `127.0.0.1:…`로 접속
+- 포트 흐름: 브라우저 → 터널 → nodePort 30081 → Service port 80 → Pod targetPort 5000
+
+**설정 바꿔서 진행 체크 (11주차 53쪽)**
+
+| 항목 | 한 것 |
+|---|---|
+| APP_TITLE 본인 이름 | ✓ `Yuuhwn의 방명록` (ConfigMap PR) |
+| replicas 수정 | ✓ 2 → 4 (Git), 10 → 4 (selfHeal) |
+| 포트 바꾸기 | ✓ nodePort 30080 → 30081 |
+| THEME_COLOR 변경 | ✓ 11주차 `#16a34a` → `#e11d48` |
+| Probe 경로 틀리게 → 원복 | ✓ 11주차 `/devops` → 404, RESTARTS 증가 → `apply`로 원복 |
+| 코드 수정 → 빌드·푸시 → 새 태그 | ✓ `CI/CD` 제목 → `f18cef5` |
+
 **main 보호**: 직접 푸시 거부 / 검사 실패 PR 머지 차단
 
 | 푸시 거부 | PR 차단 |
@@ -157,6 +191,13 @@ kubectl get application -n argocd     # Synced / Healthy
 - **조치**: `kubectl -n argocd annotate application guestbook argocd.argoproj.io/refresh=normal --overwrite` (또는 화면의 Refresh)
 - **결과**: 곧바로 4개. "머지했는데 안 바뀐다"면 3분, main, path부터 확인
 
+### 5. ConfigMap을 바꿨는데 제목이 그대로
+- **증상**: `APP_TITLE`을 바꾸고 `rollout restart`까지 했는데 화면은 `방명록 (k8s)` 그대로
+- **확인**: `git show origin/main:guestbook/k8s/configmap.yaml | grep APP_TITLE` → 옛 값 / `kubectl get svc guestbook` → 아직 30080
+- **원인**: 설정 변경 PR이 아직 main에 머지되지 않은 상태에서 Pod만 재시작 → 옛 ConfigMap을 다시 읽음
+- **조치**: PR 머지 → Argo CD Refresh → ConfigMap이 새 값인지 확인한 **뒤에** `rollout restart`
+- **결과**: `Yuuhwn의 방명록 CI/CD`. 순서가 중요: Git → Argo CD Sync → 확인 → 재시작
+
 ### 그 밖에
 - `connection refused 127.0.0.1:…` → Docker Desktop 실행 후 `minikube start`
 - `deployment.yaml`의 `ghcr.io/내아이디/...` → `ghcr.io/yuuhwn/...` (ghcr.io는 소문자만)
@@ -164,11 +205,39 @@ kubectl get application -n argocd     # Synced / Healthy
 - 푸시 직후 `gh pr checks`가 옛 결과 / `no checks reported` → 실행 등록 전이라 15초 기다린 후 확인
 - Argo CD 설치 직후 `CreateContainerConfigError` → 설정이 만들어지기 전에 Pod가 먼저 떠서 생긴 일시적 상태, 1분 후 전부 Running
 
-## 8. 느낀 점
+## 8. 12주차 방식과 13주차 방식 비교 (직접 해 본 결과)
 
-- CI의 진짜 가치는 이미지를 만드는 것보다 **깨진 코드가 main에 못 들어오게 막는 것**. CI(검사)와 브랜치 보호(차단)가 함께 있어야 한다.
-- 깃허브 액션은 화면 출력이 아니라 **종료 코드**(0 / 0 아님)만 본다.
-- **Git이 곧 진실**: 손으로 replicas를 10으로 바꿔도 selfHeal이 4로 되돌렸다. 바꾸고 싶으면 PR로 남겨야 한다.
-- 답은 대부분 이미 화면에 있었다. 로그는 아래에서 위로, Pod 문제는 `get → describe(Events) → logs`.
-- 작은 서비스라면 compose가 더 합리적일 수 있다. 쿠버네티스와 Argo CD는 여러 서버, 여러 사람, 잦은 배포일 때 가치가 커진다.
-- 다시 한다면: 막힐 때마다 증상과 명령을 바로 기록하고, 브랜치·태그 이름 규칙을 처음부터 정하겠다.
+| | 12주차: `kubectl set image` (손으로) | 13주차: Argo CD (GitOps) |
+|---|---|---|
+| 배포하는 사람 | 나 (터미널에서 직접 명령) | Argo CD (나는 PR merge만) |
+| 기록 | 내 터미널에만 남음 | PR과 commit으로 Git에 남음 (#29 ~ #38) |
+| 되돌리기 | `kubectl rollout undo` (10주차에 해 봄) | `git revert` → PR (예: replicas 4 → 2) |
+| 누가 손으로 바꾸면 | 그대로 남음 | selfHeal이 Git대로 되돌림 (replicas 10 → 4, 몇 초) |
+| 반영까지 시간 | 명령 즉시 | merge 후 최대 약 3분 (Refresh로 바로 가능) |
+| 실수했을 때 | 없는 tag → ImagePullBackOff (실패 2) | 같은 실수면 Synced + Degraded, Git을 고쳐야 함 |
+
+## 9. 장점 · 단점 · 한계
+
+**장점**
+- 모든 변경이 PR로 Git에 남는다: replicas, image tag, APP_TITLE, nodePort 전부 PR (#30, #33, #38)
+- 손으로 바꾼 것은 자동으로 되돌아온다: `kubectl scale --replicas=10` → 몇 초 만에 4개
+- 깨진 코드는 main에 못 들어간다: 직접 push → `GH006` 거부, 검사 실패 PR → merge 버튼 잠김 (#27)
+
+**단점**
+- merge 후 반영까지 최대 약 3분 걸린다 (실패 3에서 실제로 기다림)
+- 새 image를 배포하려면 PR이 2번 필요하다: 코드 PR → CI가 image 게시 → `deployment.yaml`의 tag를 바꾸는 PR
+- 확인할 곳이 많다: GitHub Actions, GHCR Packages, Argo CD 화면, `kubectl` 4곳
+
+**한계**
+- Secret(`secret.yaml`)은 Git에 없어서 Argo CD가 관리하지 않는다 → 새 클러스터에서는 손으로 만들어야 함
+- ConfigMap이 바뀌어도 Pod는 자동으로 재시작되지 않는다 → `rollout restart`를 직접 해야 함 (실패 5)
+- minikube는 node가 1개라 서버 고장, 여러 서버에 나누기는 테스트할 수 없었다
+- tag를 바꾸는 PR은 아직 손으로 만든다 (CI가 PR까지 만들게 하는 건 하지 않음)
+
+## 10. 느낀 점
+
+- 403 에러의 원인은 log 마지막 줄 `write_package`에 그대로 써 있었다. 그 뒤로는 에러가 나면 log 마지막 줄부터 읽는다.
+- PR이 초록✓여도 main에서 실패할 수 있었다. 지금은 merge 후 `gh run list --branch main`으로 main 실행까지 확인한다.
+- `git push`를 해도 `paths`에 안 맞으면 image가 안 생겼다. 지금은 배포 전에 Packages에서 tag가 있는지 먼저 본다.
+- Argo CD를 쓰고 나서 `kubectl`로 바꾼 값은 남지 않는다는 걸 직접 봤다 (10 → 4). 그래서 바꿀 것은 처음부터 파일을 고치고 PR을 올린다.
+- 다시 한다면: 막힐 때마다 증상 · 명령 · 결과를 README에 바로 적고, 브랜치 이름(`ops/…`, `feature/…`)과 tag 규칙을 처음에 정하겠다.

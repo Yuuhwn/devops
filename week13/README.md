@@ -1,5 +1,7 @@
 # Week 13 - GitOps (Argo CD)
 
+- 유가이 아델 / 202444908
+
 ## 만든 것
 
 - Argo CD v3.6 설치 (`argocd` 네임스페이스)
@@ -88,6 +90,21 @@ git revert 2cb1963 --no-edit   # "replicas 4" 커밋
 - 제목 **방명록 (k8s) CI/CD**, 저장소 Redis
 - 이미지를 GHCR에 푸시하는 것만으로는 배포되지 않음 → Git의 `image:`를 바꿔야 Argo CD가 "달라졌다"고 판단
 
+## 6. 설정만 바꾸기 (PR #38)
+
+- `configmap.yaml`: `APP_TITLE: "Yuuhwn의 방명록"` / `service.yaml`: `nodePort: 30081`
+- PR 머지 → Argo CD Sync → ConfigMap이 새 값인지 확인 → `kubectl rollout restart deployment guestbook`
+  (환경 변수는 Pod가 시작할 때만 읽기 때문에 재시작 필요)
+
+| Argo CD (`설정 변경 … (#38)`) | nodePort 30081 |
+|---|---|
+| ![](images/15-argocd-settings-pr.png) | ![](images/14-nodeport-30081.png) |
+
+![](images/13-browser-my-name.png)
+
+- 처음엔 PR 머지 전에 재시작해서 옛 제목이 나옴 → 순서: Git → Sync → 확인 → 재시작
+- `192.168.49.2:30081`은 노드 내부 주소라 Windows에서 열리지 않음 → `minikube service` 터널 `127.0.0.1:…`로 접속
+
 ## 정리
 
 | | Push (CI가 직접 배포) | Pull (GitOps, Argo CD) |
@@ -97,5 +114,5 @@ git revert 2cb1963 --no-edit   # "replicas 4" 커밋
 | 배포 기록 | 파이프라인 로그 | Git 히스토리 |
 | 되돌리기 | 파이프라인 재실행 | `git revert` |
 
-- **Git이 곧 진실**: 클러스터는 언제나 Git과 같아야 한다
+- **Git이 곧 진실**: `kubectl scale --replicas=10` → 몇 초 뒤 Git에 적힌 4개로 돌아옴. 바꾸려면 파일 수정 + PR
 - 사람이 하는 일은 코드 PR, 태그 PR 머지 = 배포 승인
